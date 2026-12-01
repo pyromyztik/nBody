@@ -82,6 +82,10 @@ function resolveWakeUrl(): string | undefined {
   return import.meta.env.VITE_WAKE_URL || undefined;
 }
 
+function isBackendArchived(): boolean {
+  return import.meta.env.VITE_BACKEND_ARCHIVED === 'true';
+}
+
 function getScenarioTitle(selection: ScenarioSelection | null): string {
   if (!selection) return 'Live Simulation';
   switch (selection.kind) {
@@ -447,8 +451,10 @@ export default function App() {
 
   const isMaster = userRole === 'master' || isLocallyHosted;
 
+  const backendArchived = isBackendArchived();
   const [isWaking, setIsWaking] = useState(false);
   const [wakeStatusMessage, setWakeStatusMessage] = useState<string | null>(null);
+  const [showArchivedNotice, setShowArchivedNotice] = useState(false);
 
   const wakeServer = useCallback(async () => {
     const wakeUrl = resolveWakeUrl();
@@ -489,6 +495,11 @@ export default function App() {
   // Initialize and maintain root WebSocket connection
   useEffect(() => {
     const { pushFrame, setStatus, setSimControlSnapshot } = useFrameStore.getState();
+    if (backendArchived) {
+      setStatus('disconnected');
+      return;
+    }
+
     const controls = startFrameWebSocket(WS_URL, pushFrame, setStatus, setSimControlSnapshot);
     setSocketControls(controls);
 
@@ -496,7 +507,7 @@ export default function App() {
       setSocketControls(null);
       controls.close();
     };
-  }, []);
+  }, [backendArchived]);
 
   const handleMasterLogin = useCallback((password: string, name: string) => {
     sessionStorage.setItem('nbody_master_pwd', password);
@@ -713,6 +724,20 @@ export default function App() {
   if (isWaking || ((status === 'disconnected' || status === 'error') && route === 'landing')) {
     const hasWakeUrl = Boolean(resolveWakeUrl());
 
+    const cardTitle = backendArchived
+      ? (showArchivedNotice ? 'Simulation Backend Offline' : 'Simulation Node in Standby')
+      : (isWaking ? 'Booting Simulation Node' : (hasWakeUrl ? 'Simulation Node in Standby' : 'Backend Disconnected'));
+
+    const cardDescription = backendArchived
+      ? (showArchivedNotice
+        ? 'The AWS simulation backend has been taken down to save hosting costs since the site is no longer receiving regular traffic.'
+        : 'The simulation node is currently in standby to conserve AWS compute credits.')
+      : (isWaking
+        ? (wakeStatusMessage || 'Starting dedicated compute node. Connecting automatically once online...')
+        : (hasWakeUrl
+          ? 'The simulation node is currently in standby to conserve AWS compute credits.'
+          : 'The simulation backend is currently offline or unreachable.'));
+
     return (
       <div className={appStyles.serverFullShell} role="alert" aria-live="assertive">
         <div className={appStyles.serverFullCard}>
@@ -740,24 +765,38 @@ export default function App() {
               </svg>
             )}
           </div>
-          <h1 className={appStyles.serverFullTitle}>
-            {isWaking ? 'Booting Simulation Node' : (hasWakeUrl ? 'Simulation Node in Standby' : 'Backend Disconnected')}
-          </h1>
-          <p className={appStyles.serverFullDescription}>
-            {isWaking
-              ? (wakeStatusMessage || 'Starting dedicated compute node. Connecting automatically once online...')
-              : (hasWakeUrl
-                ? 'The simulation node is currently in standby to conserve AWS compute credits.'
-                : 'The simulation backend is currently offline or unreachable.')}
-          </p>
+          <h1 className={appStyles.serverFullTitle}>{cardTitle}</h1>
+          <p className={appStyles.serverFullDescription}>{cardDescription}</p>
           {!isWaking && (
             <p className={appStyles.serverFullSubtext}>
-              {hasWakeUrl
-                ? 'Click below to spin up the dedicated compute node.'
-                : <>Please verify that the backend server is running (<code style={{ color: '#93c5fd' }}>./build/nbody_ws.exe</code>) to use the simulation.</>}
+              {backendArchived
+                ? (showArchivedNotice
+                  ? 'If you would like to access it or request a live session, please contact me.'
+                  : 'Click below to spin up the dedicated compute node.')
+                : (hasWakeUrl
+                  ? 'Click below to spin up the dedicated compute node.'
+                  : <>Please verify that the backend server is running (<code style={{ color: '#93c5fd' }}>./build/nbody_ws.exe</code>) to use the simulation.</>)}
             </p>
           )}
-          {hasWakeUrl ? (
+          {backendArchived ? (
+            showArchivedNotice ? (
+              <button
+                className={appStyles.serverFullSecondaryBtn}
+                type="button"
+                onClick={() => setShowArchivedNotice(false)}
+              >
+                Back
+              </button>
+            ) : (
+              <button
+                className={`${appStyles.serverFullWakeBtn} ${appStyles.serverFullWakeBtnArchived}`}
+                type="button"
+                onClick={() => setShowArchivedNotice(true)}
+              >
+                Wake Simulation Node
+              </button>
+            )
+          ) : hasWakeUrl ? (
             <button
               className={appStyles.serverFullWakeBtn}
               type="button"

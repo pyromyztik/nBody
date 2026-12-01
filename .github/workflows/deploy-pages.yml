@@ -45,6 +45,7 @@ jobs:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
           VITE_WS_URL: ${{ secrets.VITE_WS_URL || vars.VITE_WS_URL }}
           VITE_WAKE_URL: ${{ secrets.VITE_WAKE_URL || vars.VITE_WAKE_URL }}
+          VITE_BACKEND_ARCHIVED: 'true'
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
